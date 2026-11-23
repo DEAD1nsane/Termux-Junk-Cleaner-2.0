@@ -1,4 +1,5 @@
-#!/usr/bin/env bash
+#!/data/data/com.termux/files/usr/bin/env bash
+# Termux has no /usr/bin/env; env lives under its own prefix, so use that path.
 #
 ##   Termux-Junk-Cleaner-2.0  :       Junk cleaner
 ##   Maintainer               :       DEAD1nsane
@@ -382,7 +383,7 @@ dispatch_label() {
 
 fzf_menu() {
     if ! command -v fzf &>/dev/null; then
-        echo -e "${RED}fzf is not installed. Install with: pkg install fzf${RESET}"
+        echo -e "${RED}fzf is not installed. Install with: pkg install fzf${RESET}" >&2
         exit 1
     fi
 
@@ -408,7 +409,7 @@ fzf_menu() {
         --bind="ctrl-d:deselect-all")
 
     if [ -z "$selected" ]; then
-        echo -e "\n\e[1;38;2;37;190;106m  No options selected. Run again and use Tab to select.\e[0m"
+        echo -e "\n\e[1;38;2;37;190;106m  No options selected. Run again and use Tab to select.\e[0m" >&2
         exit 0
     fi
     printf '%s\n' "$selected"
@@ -488,7 +489,18 @@ if [ "$RUN_ALL" -eq 1 ]; then
         SELECTED+=("$(key_label "$k")")
     done
 else
-    mapfile -t SELECTED < <(fzf_menu)
+    # Capture the menu through a file so fzf's exit status is not lost in a
+    # process substitution, and its error messages are never read as a choice.
+    menu_out=$(mktemp "$TMP_DIR/tjc.menu.XXXXXX" 2>/dev/null || mktemp) || {
+        echo -e "${RED}Could not create a temporary file for the menu.${RESET}" >&2
+        exit 1
+    }
+    if ! fzf_menu > "$menu_out"; then
+        rm -f "$menu_out"
+        exit 1
+    fi
+    mapfile -t SELECTED < "$menu_out"
+    rm -f "$menu_out"
 fi
 
 if [ "${#SELECTED[@]}" -eq 0 ]; then
