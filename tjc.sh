@@ -111,6 +111,7 @@ run_task() {
     local label="$1"; shift
     local out
     out="$(mktemp "$TMP_DIR/tjc.XXXXXX" 2>/dev/null || mktemp)" || out="/dev/null"
+    RUN_SCRATCH="${out##*/}"
 
     local width=30
     echo -ne "\n${WHITE}  ▶ ${label}${RESET}\n"
@@ -123,6 +124,7 @@ run_task() {
     kill "$loader_pid" 2>/dev/null || true
     wait "$loader_pid" 2>/dev/null || true
     LOADER_PID=""
+    RUN_SCRATCH=""
 
     echo -ne "\r  ${GREY}[${DARK_GREEN}"
     printf '█%.0s' $(seq 1 "$width")
@@ -147,6 +149,17 @@ prune_find() {
         -o "$@" 2>/dev/null
 }
 
+# delete_paths : read NUL-separated paths from stdin, delete each, print the count.
+# -delete implies -depth, and -depth disables -prune (GNU find refuses that
+# combination outright), so pruned searches list with -print0 and delete here.
+delete_paths() {
+    local count=0 p
+    while IFS= read -r -d '' p; do
+        rm -rf -- "$p" 2>/dev/null && count=$((count + 1))
+    done
+    printf '%s' "$count"
+}
+
 # ---------------------------------------------------------------------------
 # Safety + lifecycle
 # ---------------------------------------------------------------------------
@@ -165,6 +178,7 @@ ensure_termux() {
 }
 
 LOADER_PID=""
+RUN_SCRATCH=""
 trap 'kill "${LOADER_PID:-}" 2>/dev/null || true' INT TERM EXIT
 
 # ---------------------------------------------------------------------------
@@ -237,9 +251,10 @@ remove_unused_packages() {
 
 clean_temp_files() {
     # -L so a symlinked ~/tmp (-> $PREFIX/tmp) is followed correctly.
+    # Skips this run's own report file, which normally lives in TMPDIR too.
     local before after count freed
     before=$(dir_bytes "$HOME_DIR/tmp")
-    count=$(find -L "$HOME_DIR/tmp" -type f -delete -print 2>/dev/null | wc -l)
+    count=$(find -L "$HOME_DIR/tmp" -type f ! -name "${RUN_SCRATCH:-tjc.none}" -delete -print 2>/dev/null | wc -l)
     after=$(dir_bytes "$HOME_DIR/tmp")
     freed=$((before > after ? before - after : 0))
     files_deleted=$((files_deleted + count))
@@ -250,7 +265,7 @@ clean_temp_files() {
 
 clean_temp_backup_files() {
     local count
-    count=$(prune_find "$HOME_DIR" -type f -name '*.bak' -delete -print 2>/dev/null | wc -l)
+    count=$(prune_find "$HOME_DIR" -type f -name '*.bak' -print0 | delete_paths)
     files_deleted=$((files_deleted + count))
     log_msg "backup: ${count} *.bak files"
     echo -e "  ${WHITE}└─ ${count} backup files removed${RESET}"
@@ -274,16 +289,23 @@ clean_unnecessary_logs() {
 }
 
 # Generic package-manager cache cleaner.
+# clean_pm_cache <name> <dir> [tool cmd]
+# A tool cmd runs the pm's own cleanup; when it fails (bun pm cache rm refuses to
+# run outside a project) or no cmd is given, the directory is cleared directly.
 clean_pm_cache() {
-    local name="$1" dir="$2" clean_cmd="$3"
+    local name="$1" dir="$2" clean_cmd="${3:-}"
     local before after freed
     before=$(dir_bytes "$dir")
     if [ "$before" -le 0 ]; then
         echo -e "  ${WHITE}└─ ${name}: nothing cached${RESET}"
         return 0
     fi
-    # shellcheck disable=SC2086
-    eval "$clean_cmd" >/dev/null 2>&1 || rm -rf "${dir:?}/"* 2>/dev/null
+    if [ -n "$clean_cmd" ]; then
+        # shellcheck disable=SC2086
+        eval "$clean_cmd" >/dev/null 2>&1 || rm -rf "${dir:?}/"* 2>/dev/null
+    else
+        rm -rf "${dir:?}/"* 2>/dev/null
+    fi
     after=$(dir_bytes "$dir")
     freed=$((before > after ? before - after : 0))
     bytes_freed=$((bytes_freed + freed))
@@ -292,11 +314,7 @@ clean_pm_cache() {
 }
 
 clean_npm_cache() {
-    if command -v npm &>/dev/null; then
-        clean_pm_cache "npm" "$HOME_DIR/.npm/_cacache" "npm cache clean --force"
-    else
-        clean_pm_cache "npm" "$HOME_DIR/.npm/_cacache" "rm -rf $HOME_DIR/.npm/_cacache/*"
-    fi
+    clean_pm_cache "npm" "$HOME_DIR/.npm/_cacache" "npm cache clean --force"
     # npx cache rides along
     if [ -d "$HOME_DIR/.npm/_npx" ]; then
         local b a f
@@ -323,7 +341,7 @@ clean_pip_cache() {
     if command -v uv &>/dev/null; then
         clean_pm_cache "uv" "$CACHE_DIR/uv" "uv cache clean"
     elif [ -d "$CACHE_DIR/uv" ]; then
-        clean_pm_cache "uv" "$CACHE_DIR/uv" "rm -rf $CACHE_DIR/uv/*"
+        clean_pm_cache "uv" "$CACHE_DIR/uv"
     fi
 }
 
@@ -362,10 +380,12 @@ clean_pycache() {
 }
 
 clean_cores() {
+    # -size counts 512-byte blocks unless a unit suffix is given, so the 512KB
+    # floor on a bare "core" file needs the "c" (bytes) suffix.
     local before after count freed
-    before=$(prune_find "$HOME_DIR" -type f \( -name 'core' -size +524288 -o -name 'core.*' -o -name '*.core' \) -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}')
-    count=$(prune_find "$HOME_DIR" -type f \( -name 'core' -size +524288 -o -name 'core.*' -o -name '*.core' \) -delete -print 2>/dev/null | wc -l)
-    after=$(prune_find "$HOME_DIR" -type f \( -name 'core' -size +524288 -o -name 'core.*' -o -name '*.core' \) -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}')
+    before=$(prune_find "$HOME_DIR" -type f \( -name 'core' -size +524288c -o -name 'core.*' -o -name '*.core' \) -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}')
+    count=$(prune_find "$HOME_DIR" -type f \( -name 'core' -size +524288c -o -name 'core.*' -o -name '*.core' \) -print0 | delete_paths)
+    after=$(prune_find "$HOME_DIR" -type f \( -name 'core' -size +524288c -o -name 'core.*' -o -name '*.core' \) -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}')
     freed=$((before > after ? before - after : 0))
     files_deleted=$((files_deleted + count))
     bytes_freed=$((bytes_freed + freed))
@@ -375,7 +395,7 @@ clean_cores() {
 
 clean_broken_links() {
     local count
-    count=$(prune_find "$HOME_DIR" -xtype l -delete -print 2>/dev/null | wc -l)
+    count=$(prune_find "$HOME_DIR" -xtype l -print0 | delete_paths)
     links_deleted=$((links_deleted + count))
     log_msg "dangling links: ${count}"
     echo -e "  ${WHITE}└─ ${count} dangling symlinks removed${RESET}"
@@ -393,42 +413,43 @@ clean_empty_dirs() {
         -o -path '*/go' -o -path '*/go/*' \
         -o -path '*/.local/share/opencode/snapshot' \
         -o -path '*/.local/share/opencode/snapshot/*' \) -prune \
-        -o -type d -empty -delete -print 2>/dev/null | wc -l)
+        -o -type d -empty -print0 2>/dev/null | delete_paths)
     dirs_deleted=$((dirs_deleted + count))
     log_msg "empty dirs: ${count} (depth>=3)"
     echo -e "  ${WHITE}└─ ${count} empty directories removed (depth>=3)${RESET}"
 }
 
 clean_go_cache() {
-    local msg=""
+    local cache_cmd="" mod_cmd=""
     if command -v go &>/dev/null; then
-        go clean -cache -testcache -fuzzcache 2>/dev/null && msg="go clean"
+        cache_cmd="go clean -cache -testcache -fuzzcache"
+        mod_cmd="go clean -modcache"
     fi
-    clean_pm_cache "go build cache" "$CACHE_DIR/go-build" "${msg:-true}"
-    clean_pm_cache "go mod cache" "$HOME_DIR/go/pkg/mod/.cache" "true"
+    clean_pm_cache "go build cache" "$CACHE_DIR/go-build" "$cache_cmd"
+    # The module cache is GOPATH/pkg/mod (GOMODCACHE). go clean -modcache removes it
+    # and leaves GOPATH/pkg/sumdb, which must never be deleted, untouched.
+    clean_pm_cache "go mod cache" "$HOME_DIR/go/pkg/mod" "$mod_cmd"
 }
 
 clean_pnpm_cache() {
-    if command -v pnpm &>/dev/null; then
-        clean_pm_cache "pnpm" "$HOME_DIR/.pnpm-store" "pnpm store prune"
-    else
-        clean_pm_cache "pnpm" "$HOME_DIR/.pnpm-store" "true"
-        [[ -d "$HOME_DIR/.local/share/pnpm/store" ]] && \
-            clean_pm_cache "pnpm store" "$HOME_DIR/.local/share/pnpm/store" "true"
-    fi
+    local cmd=""
+    command -v pnpm &>/dev/null && cmd="pnpm store prune"
+    # ~/.pnpm-store is the pre-v7 store; v7+ defaults to ~/.local/share/pnpm/store.
+    clean_pm_cache "pnpm" "$HOME_DIR/.pnpm-store" "$cmd"
+    clean_pm_cache "pnpm store" "$HOME_DIR/.local/share/pnpm/store" "$cmd"
 }
 
 clean_yarn_cache() {
-    clean_pm_cache "yarn" "$CACHE_DIR/yarn" "true"
-    clean_pm_cache "yarn legacy" "$HOME_DIR/.yarn-cache" "true"
+    clean_pm_cache "yarn" "$CACHE_DIR/yarn"
+    clean_pm_cache "yarn legacy" "$HOME_DIR/.yarn-cache"
 }
 
 clean_gradle_cache() {
-    clean_pm_cache "gradle" "$HOME_DIR/.gradle/caches" "true"
+    clean_pm_cache "gradle" "$HOME_DIR/.gradle/caches"
 }
 
 clean_maven_cache() {
-    clean_pm_cache "maven" "$HOME_DIR/.m2/repository" "true"
+    clean_pm_cache "maven" "$HOME_DIR/.m2/repository"
 }
 
 # ---------------------------------------------------------------------------
@@ -448,10 +469,10 @@ estimate() {
         pip)      echo $(($(dir_bytes "$CACHE_DIR/pip") + $(dir_bytes "$CACHE_DIR/uv"))) ;;
         cargo)    echo $(($(dir_bytes "$HOME_DIR/.cargo/registry/src") + $(dir_bytes "$HOME_DIR/.cargo/registry/cache"))) ;;
         pycache)  prune_find "$HOME_DIR" -type f -path '*/__pycache__/*' -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}' ;;
-        cores)    prune_find "$HOME_DIR" -type f \( -name 'core' -size +524288 -o -name 'core.*' -o -name '*.core' \) -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}' ;;
+        cores)    prune_find "$HOME_DIR" -type f \( -name 'core' -size +524288c -o -name 'core.*' -o -name '*.core' \) -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}' ;;
         brokenlinks) echo 0 ;;  # dangling links have no size; reported by count
         emptydirs)   echo 0 ;;  # empty dirs hold no bytes; reported by count
-        go)       echo $(($(dir_bytes "$CACHE_DIR/go-build") + $(dir_bytes "$HOME_DIR/go/pkg/mod/.cache"))) ;;
+        go)       echo $(($(dir_bytes "$CACHE_DIR/go-build") + $(dir_bytes "$HOME_DIR/go/pkg/mod"))) ;;
         pnpm)     echo $(($(dir_bytes "$HOME_DIR/.pnpm-store") + $(dir_bytes "$HOME_DIR/.local/share/pnpm/store"))) ;;
         yarn)     echo $(($(dir_bytes "$CACHE_DIR/yarn") + $(dir_bytes "$HOME_DIR/.yarn-cache"))) ;;
         gradle)   dir_bytes "$HOME_DIR/.gradle/caches" ;;
@@ -527,7 +548,7 @@ run_key() {
     esac
 }
 
-# Map each full menu line (label + optional size) back to its key.
+# Map each bare label back to its key.
 build_label_map() {
     local k line
     unset LABEL_TO_KEY
@@ -538,10 +559,22 @@ build_label_map() {
     done
 }
 
-# Dispatch a selected fzf line (or a bare key).
-dispatch_label() {
+# key_for <fzf row or bare key> : bare key, empty when unknown. menu_options adds
+# " (size)" to most rows, which the label map does not carry.
+key_for() {
     build_label_map
     local key="${LABEL_TO_KEY[$1]:-}"
+    if [ -z "$key" ]; then
+        local bare="${1% (*)}"
+        key="${LABEL_TO_KEY[$bare]:-}"
+    fi
+    printf '%s' "$key"
+}
+
+# Dispatch a selected fzf line (or a bare key).
+dispatch_label() {
+    local key
+    key=$(key_for "$1")
     if [ -n "$key" ]; then
         run_key "$key"
     else
@@ -699,8 +732,8 @@ key_allowlisted() {  # key name
 }
 
 resolve_key() {  # full fzf line OR bare key -> key (empty when invalid)
-    build_label_map
-    local key="${LABEL_TO_KEY[$1]:-}"
+    local key
+    key=$(key_for "$1")
     if [ -n "$key" ]; then
         printf '%s' "$key"
     elif key_allowlisted "$1"; then
