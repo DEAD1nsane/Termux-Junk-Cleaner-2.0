@@ -35,7 +35,7 @@ jobs:
       - name: Check category list
         run: |
           set -euo pipefail
-          test "$(bash tjc.sh --list | wc -l)" -eq 34
+          test "$(bash tjc.sh --list | wc -l)" -eq 18
 
       - name: Run isolated dry-run
         shell: bash
@@ -64,16 +64,16 @@ jobs:
           H="$test_root/home"
           P="$test_root/prefix"
           T="$test_root/tmp"
-          mkdir -p "$H/.npm/_cacache" "$H/.cache/ms-playwright" "$H/.cargo/registry/src" "$H/tmp" "$H/__pycache__" "$H/a/b/c/empty" "$P/var/cache" "$T"
+          mkdir -p "$H/.npm/_cacache" "$H/.cache/yarn" "$H/.cargo/registry/src" "$H/tmp" "$H/__pycache__" "$H/a/b/c/empty" "$P/var/cache" "$T"
           echo data > "$H/.npm/_cacache/f"
-          echo data > "$H/.cache/ms-playwright/f"
+          echo data > "$H/.cache/yarn/f"
           echo data > "$H/.cargo/registry/src/f"
           echo data > "$H/tmp/f"
           echo data > "$H/__pycache__/f.pyc"
           ln -s "$H/nope" "$H/brokenlink"
-          HOME="$H" PREFIX="$P" TMPDIR="$T" bash tjc.sh --only npm,playwright,cargo,temp,pycache,brokenlinks,emptydirs --yes --force --no-color --quiet
+          HOME="$H" PREFIX="$P" TMPDIR="$T" bash tjc.sh --only npm,yarn,cargo,temp,pycache,brokenlinks,emptydirs --yes --force --no-color --quiet
           test ! -e "$H/.npm/_cacache/f"
-          test ! -e "$H/.cache/ms-playwright/f"
+          test ! -e "$H/.cache/yarn/f"
           test ! -e "$H/.cargo/registry/src/f"
           test ! -e "$H/tmp/f"
           test ! -e "$H/__pycache__"

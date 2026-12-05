@@ -17,14 +17,16 @@ $$
 </p>
 <p align="center">
 <a href="https://github.com/DEAD1nsane/Termux-Junk-Cleaner-2.0"><img title="Tool" src="https://img.shields.io/badge/Tool-Termux Junk Cleaner-green.svg"></a>
-<a href="https://github.com/DEAD1nsane/Termux-Junk-Cleaner-2.0"><img title="Version" src="https://img.shields.io/badge/Version-3.0.0-yellow.svg"></a>
+<a href="https://github.com/DEAD1nsane/Termux-Junk-Cleaner-2.0"><img title="Version" src="https://img.shields.io/badge/Version-2.1.0-yellow.svg"></a>
 <a href="https://github.com/DEAD1nsane/Termux-Junk-Cleaner-2.0"><img title="Maintainence" src="https://img.shields.io/badge/Maintained%3F-yes-blue.svg"></a>
 <a href="https://github.com/ArjunCodesmith"><img title="Original Author" src="https://img.shields.io/badge/Original-ArjunCodesmith-555555.svg"></a>
 </p>
 
 ## About
 
-Termux Junk Cleaner is a Termux-only cleanup tool for reclaiming disk space from caches, package-manager stores, logs, temp files, crash dumps and other disposable data. Version 3.0 is a full overhaul: 34 categories, a preview pane in the interactive menu, machine-readable output, age filters and a path-safety model that refuses to touch anything outside the Termux roots.
+Termux Junk Cleaner is a Termux-only cleanup tool for reclaiming disk space from caches, package-manager stores, logs, temp files, crash dumps and other disposable data.
+
+Version 2.1.0 merges the 2.0.2 category set with the 3.0.0 safety and UX work, then removes paths that are not relevant to a native Termux install. The result is 18 categories, a preview pane in the interactive menu, machine-readable output, age filters and a path guard that refuses to touch anything outside the Termux roots.
 
 ## Install
 
@@ -90,43 +92,30 @@ Legacy per-category flags: `-c` cache, `-p` cached packages, `-n` autoremove, `-
 | system | `termuxapp` | Clears the Termux app cache (`/data/data/com.termux/cache`) |
 | python | `pycache` | Removes `__pycache__` directories |
 | python | `pip` | Runs `pip cache purge` + `uv cache clean` |
-| python | `poetry` | Clears `~/.cache/pypoetry` |
 | node | `npm` | Clears npm `_cacache` + `_npx` |
 | node | `bun` | Clears `~/.bun/install/cache` |
 | node | `pnpm` | Runs `pnpm store prune` / clears the store |
-| node | `yarn` | Clears Yarn classic, Berry and legacy caches |
-| node | `node-gyp` | Clears `~/.cache/node-gyp` |
-| node | `node-compile` | Clears Node's compile cache |
+| node | `yarn` | Clears Yarn classic + Berry caches |
 | rust/go | `cargo` | Clears registry src + `.crate` files (index kept) |
-| rust/go | `cargo-git` | Clears cargo git db + checkouts |
-| rust/go | `rustup` | Clears rustup downloads + tmp (toolchains kept) |
 | rust/go | `go` | Runs `go clean -cache -testcache` + mod cache |
-| jvm | `gradle` | Clears `~/.gradle/caches` + daemon |
-| jvm | `maven` | Clears `~/.m2/repository` |
-| browser | `playwright` | Clears `~/.cache/ms-playwright` |
-| browser | `puppeteer` | Clears `~/.cache/puppeteer` |
-| browser | `cypress` | Clears `~/.cache/Cypress` |
-| browser | `electron` | Clears `~/.cache/electron` |
-| other | `deno` | Clears `~/.cache/deno` |
-| other | `composer` | Clears `~/.cache/composer` |
-| other | `nuget` | Clears `~/.nuget/packages` + NuGet v3 cache |
-| other | `conda` | Clears Miniconda/Anaconda/Miniforge `pkgs` |
-| other | `huggingface` | Clears `~/.cache/huggingface` (models re-download) |
 | files | `cores` | Removes crash dumps (`core`, `core.*`, `*.core`) |
 | files | `brokenlinks` | Removes dangling symlinks |
 | files | `emptydirs` | Removes empty dirs (depth >= 3, pruned trees skipped) |
 
+### Paths deliberately left out
+
+The 3.0.0 draft also covered Gradle, Maven, Conda, NuGet, Hugging Face, Playwright, Puppeteer, Cypress, Electron, Deno, Composer, Poetry, rustup and cargo-git. Those are either not native Termux packages, only reachable through proot, or not package-manager caches that a Termux cleanup tool needs. They are excluded here to keep the script small and safe.
+
 ### Re-download and rebuild costs
 
-- `huggingface`, `playwright`, `puppeteer`, `cypress` and `electron` delete large downloads that must be fetched again.
-- `maven` also holds artifacts installed locally with `mvn install`; those only come back when you build the project again.
+- `cargo` keeps the registry index, so only downloaded sources and `.crate` files are removed.
 - `pnpm` is pruned with `pnpm store prune`, never deleted by hand, because projects hard-link into the store.
-- `cargo` keeps the registry index and `rustup` keeps installed toolchains.
+- `termuxapp` clears Android's cache directory for Termux; Android may recreate it at any time.
 
 ## Features
 
 - **Interactive Menu** with fzf checkbox selection, size annotations and a preview pane (`ctrl-p`)
-- **Selective Cleanup** across 34 categories
+- **Selective Cleanup** across 18 categories
 - **Visual Feedback** with animated loading bars
 - **Confirmation Preview** with estimated reclaimable size
 - **Cleanup Summary** with files, dirs, links, packages, space and time
@@ -167,6 +156,6 @@ Legacy per-category flags: `-c` cache, `-p` cached packages, `-n` autoremove, `-
 
 **ArjunCodesmith** - Original author and creator, logo design
 
-**DEAD1nsane** - Maintainer, interactive menu UI, loading animations and v3.0 overhaul
+**DEAD1nsane** - Maintainer, interactive menu UI, loading animations and the 3.0 safety model
 
 **Cluster fork additions** - dev-tool caches, `__pycache__`/core-dump/dangling-link/empty-dir cleaners, size-preview confirmation, `--info` / `--history` / `--only` / `--exclude`, Termux safety gate

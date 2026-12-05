@@ -3,18 +3,18 @@
 ##   Termux-Junk-Cleaner-2.0  :       Junk cleaner
 ##   Maintainer               :       DEAD1nsane
 ##   Original author          :       ArjunCodesmith
-##   Version                  :       3.0.0
+##   Version                  :       2.1.0
 ##   Github                   :       https://github.com/DEAD1nsane/Termux-Junk-Cleaner-2.0
 #
 ##    Termux-Junk-Cleaner-2.0  Copyright (C) 2024-2026  ArjunCodesmith (original),
-##    DEAD1nsane (maintainer, v3.0 interactive UI, 34 cleanup categories and safety model)
+##    DEAD1nsane (maintainer, v2.1 merge of 2.0.2 categories and 3.0 safety model)
 
 set -u
 umask 077
 
 author="DEAD1nsane"
 original_author="ArjunCodesmith"
-version="v3.0.0"
+version="v2.1.0"
 
 HOME_DIR="${HOME:-/data/data/com.termux/files/home}"
 PREFIX_DIR="${PREFIX:-/data/data/com.termux/files/usr}"
@@ -389,20 +389,8 @@ clean_pip_cache() {
     fi
 }
 
-clean_poetry_cache() {
-    clean_dirs "poetry" "$CACHE_DIR/pypoetry"
-}
-
 clean_cargo_cache() {
     clean_dirs "cargo" "$HOME_DIR/.cargo/registry/src" "$HOME_DIR/.cargo/registry/cache"
-}
-
-clean_cargo_git() {
-    clean_dirs "cargo git" "$HOME_DIR/.cargo/git/db" "$HOME_DIR/.cargo/git/checkouts"
-}
-
-clean_rustup() {
-    clean_dirs "rustup" "$HOME_DIR/.rustup/downloads" "$HOME_DIR/.rustup/tmp"
 }
 
 clean_go_cache() {
@@ -418,66 +406,12 @@ clean_go_cache() {
 clean_pnpm_cache() {
     local cmd=""
     command -v pnpm &>/dev/null && cmd="pnpm store prune"
-    clean_pm_cache "pnpm" "$HOME_DIR/.pnpm-store" "$cmd"
     clean_pm_cache "pnpm store" "$HOME_DIR/.local/share/pnpm/store" "$cmd"
 }
 
 clean_yarn_cache() {
     clean_pm_cache "yarn" "$CACHE_DIR/yarn"
     clean_pm_cache "yarn berry" "$HOME_DIR/.yarn/berry/cache"
-    clean_pm_cache "yarn legacy" "$HOME_DIR/.yarn-cache"
-}
-
-clean_gradle_cache() {
-    clean_dirs "gradle" "$HOME_DIR/.gradle/caches" "$HOME_DIR/.gradle/daemon"
-}
-
-clean_maven_cache() {
-    clean_dirs "maven" "$HOME_DIR/.m2/repository"
-}
-
-clean_playwright_cache() {
-    clean_dirs "playwright" "$CACHE_DIR/ms-playwright"
-}
-
-clean_puppeteer_cache() {
-    clean_dirs "puppeteer" "$CACHE_DIR/puppeteer"
-}
-
-clean_cypress_cache() {
-    clean_dirs "cypress" "$CACHE_DIR/Cypress"
-}
-
-clean_electron_cache() {
-    clean_dirs "electron" "$CACHE_DIR/electron"
-}
-
-clean_node_gyp_cache() {
-    clean_dirs "node-gyp" "$CACHE_DIR/node-gyp"
-}
-
-clean_node_compile_cache() {
-    clean_dirs "node compile" "$TMP_DIR/node-compile-cache" "$CACHE_DIR/node-compile-cache"
-}
-
-clean_deno_cache() {
-    clean_dirs "deno" "$CACHE_DIR/deno"
-}
-
-clean_composer_cache() {
-    clean_dirs "composer" "$CACHE_DIR/composer"
-}
-
-clean_nuget_cache() {
-    clean_dirs "nuget" "$HOME_DIR/.nuget/packages" "$HOME_DIR/.local/share/NuGet/v3-cache"
-}
-
-clean_conda_cache() {
-    clean_dirs "conda" "$HOME_DIR/miniconda3/pkgs" "$HOME_DIR/anaconda3/pkgs" "$HOME_DIR/miniforge3/pkgs"
-}
-
-clean_huggingface_cache() {
-    clean_dirs "huggingface" "$CACHE_DIR/huggingface"
 }
 
 clean_termux_app_cache() {
@@ -527,7 +461,6 @@ clean_empty_dirs() {
         -o -path '*/.git' -o -path '*/.git/*' \
         -o -path '*/.cargo' -o -path '*/.cargo/*' \
         -o -path '*/.npm' -o -path '*/.npm/*' \
-        -o -path '*/.gradle' -o -path '*/.gradle/*' \
         -o -path '*/go' -o -path '*/go/*' \
         -o -path '*/.local/share/opencode/snapshot' \
         -o -path '*/.local/share/opencode/snapshot/*' \) -prune \
@@ -554,44 +487,25 @@ estimate() {
     cores) cores_bytes ;;
     brokenlinks | emptydirs) echo 0 ;;
     pip) echo $(($(dir_bytes "$CACHE_DIR/pip") + $(dir_bytes "$CACHE_DIR/uv"))) ;;
-    poetry) dir_bytes "$CACHE_DIR/pypoetry" ;;
     npm) echo $(($(dir_bytes "$HOME_DIR/.npm/_cacache") + $(dir_bytes "$HOME_DIR/.npm/_npx"))) ;;
     bun) dir_bytes "$HOME_DIR/.bun/install/cache" ;;
-    pnpm) echo $(($(dir_bytes "$HOME_DIR/.pnpm-store") + $(dir_bytes "$HOME_DIR/.local/share/pnpm/store"))) ;;
-    yarn) echo $(($(dir_bytes "$CACHE_DIR/yarn") + $(dir_bytes "$HOME_DIR/.yarn/berry/cache") + $(dir_bytes "$HOME_DIR/.yarn-cache"))) ;;
-    node-gyp) dir_bytes "$CACHE_DIR/node-gyp" ;;
-    node-compile) echo $(($(dir_bytes "$TMP_DIR/node-compile-cache") + $(dir_bytes "$CACHE_DIR/node-compile-cache"))) ;;
+    pnpm) dir_bytes "$HOME_DIR/.local/share/pnpm/store" ;;
+    yarn) echo $(($(dir_bytes "$CACHE_DIR/yarn") + $(dir_bytes "$HOME_DIR/.yarn/berry/cache"))) ;;
     cargo) echo $(($(dir_bytes "$HOME_DIR/.cargo/registry/src") + $(dir_bytes "$HOME_DIR/.cargo/registry/cache"))) ;;
-    cargo-git) echo $(($(dir_bytes "$HOME_DIR/.cargo/git/db") + $(dir_bytes "$HOME_DIR/.cargo/git/checkouts"))) ;;
-    rustup) echo $(($(dir_bytes "$HOME_DIR/.rustup/downloads") + $(dir_bytes "$HOME_DIR/.rustup/tmp"))) ;;
     go) echo $(($(dir_bytes "$CACHE_DIR/go-build") + $(dir_bytes "$HOME_DIR/go/pkg/mod"))) ;;
-    gradle) echo $(($(dir_bytes "$HOME_DIR/.gradle/caches") + $(dir_bytes "$HOME_DIR/.gradle/daemon"))) ;;
-    maven) dir_bytes "$HOME_DIR/.m2/repository" ;;
-    playwright) dir_bytes "$CACHE_DIR/ms-playwright" ;;
-    puppeteer) dir_bytes "$CACHE_DIR/puppeteer" ;;
-    cypress) dir_bytes "$CACHE_DIR/Cypress" ;;
-    electron) dir_bytes "$CACHE_DIR/electron" ;;
-    deno) dir_bytes "$CACHE_DIR/deno" ;;
-    composer) dir_bytes "$CACHE_DIR/composer" ;;
-    nuget) echo $(($(dir_bytes "$HOME_DIR/.nuget/packages") + $(dir_bytes "$HOME_DIR/.local/share/NuGet/v3-cache"))) ;;
-    conda) echo $(($(dir_bytes "$HOME_DIR/miniconda3/pkgs") + $(dir_bytes "$HOME_DIR/anaconda3/pkgs") + $(dir_bytes "$HOME_DIR/miniforge3/pkgs"))) ;;
-    huggingface) dir_bytes "$CACHE_DIR/huggingface" ;;
     termuxapp) dir_bytes "$APP_CACHE_DIR" ;;
     *) echo 0 ;;
     esac
 }
 
-ALL_KEYS=(backup cache aptcache logs temp unused pycache pip poetry npm bun pnpm yarn node-gyp node-compile cargo cargo-git rustup go gradle maven playwright puppeteer cypress electron deno composer nuget conda huggingface termuxapp cores brokenlinks emptydirs)
+ALL_KEYS=(backup cache aptcache logs temp unused termuxapp pycache pip npm bun pnpm yarn cargo go cores brokenlinks emptydirs)
 
 key_group() {
     case "$1" in
     backup | cache | aptcache | logs | temp | unused | termuxapp) echo "system" ;;
-    pycache | pip | poetry) echo "python" ;;
-    npm | bun | pnpm | yarn | node-gyp | node-compile) echo "node" ;;
-    cargo | cargo-git | rustup | go) echo "rust/go" ;;
-    gradle | maven) echo "jvm" ;;
-    playwright | puppeteer | cypress | electron) echo "browser" ;;
-    deno | composer | nuget | conda | huggingface) echo "other" ;;
+    pycache | pip) echo "python" ;;
+    npm | bun | pnpm | yarn) echo "node" ;;
+    cargo | go) echo "rust/go" ;;
     cores | brokenlinks | emptydirs) echo "files" ;;
     *) echo "other" ;;
     esac
@@ -607,28 +521,12 @@ key_label() {
     unused) echo "Remove unused packages" ;;
     pycache) echo "Clean Python bytecode (__pycache__)" ;;
     pip) echo "Clean pip/uv cache" ;;
-    poetry) echo "Clean Poetry cache" ;;
     npm) echo "Clean npm cache" ;;
     bun) echo "Clean bun cache" ;;
     pnpm) echo "Clean pnpm store" ;;
     yarn) echo "Clean yarn cache" ;;
-    node-gyp) echo "Clean node-gyp cache" ;;
-    node-compile) echo "Clean Node compile cache" ;;
     cargo) echo "Clean cargo registry cache" ;;
-    cargo-git) echo "Clean cargo git cache" ;;
-    rustup) echo "Clean rustup download cache" ;;
     go) echo "Clean Go build/mod cache" ;;
-    gradle) echo "Clean gradle caches" ;;
-    maven) echo "Clean maven repository" ;;
-    playwright) echo "Clean Playwright browsers" ;;
-    puppeteer) echo "Clean Puppeteer browsers" ;;
-    cypress) echo "Clean Cypress cache" ;;
-    electron) echo "Clean Electron downloads" ;;
-    deno) echo "Clean Deno cache" ;;
-    composer) echo "Clean Composer cache" ;;
-    nuget) echo "Clean NuGet cache" ;;
-    conda) echo "Clean Conda package cache" ;;
-    huggingface) echo "Clean Hugging Face cache" ;;
     termuxapp) echo "Clean Termux app cache" ;;
     cores) echo "Clean core dump files" ;;
     brokenlinks) echo "Remove dangling symlinks" ;;
@@ -646,28 +544,12 @@ target_dirs() {
     unused) echo "  apt autoremove (simulated first)" ;;
     pycache) echo "  \$HOME (recursive, __pycache__)" ;;
     pip) printf '  %s\n  %s\n' "$CACHE_DIR/pip" "$CACHE_DIR/uv" ;;
-    poetry) echo "  $CACHE_DIR/pypoetry" ;;
     npm) printf '  %s\n  %s\n' "$HOME_DIR/.npm/_cacache" "$HOME_DIR/.npm/_npx" ;;
     bun) echo "  $HOME_DIR/.bun/install/cache" ;;
-    pnpm) printf '  %s\n  %s\n' "$HOME_DIR/.pnpm-store" "$HOME_DIR/.local/share/pnpm/store" ;;
-    yarn) printf '  %s\n  %s\n  %s\n' "$CACHE_DIR/yarn" "$HOME_DIR/.yarn/berry/cache" "$HOME_DIR/.yarn-cache" ;;
-    node-gyp) echo "  $CACHE_DIR/node-gyp" ;;
-    node-compile) printf '  %s\n  %s\n' "$TMP_DIR/node-compile-cache" "$CACHE_DIR/node-compile-cache" ;;
+    pnpm) echo "  $HOME_DIR/.local/share/pnpm/store" ;;
+    yarn) printf '  %s\n  %s\n' "$CACHE_DIR/yarn" "$HOME_DIR/.yarn/berry/cache" ;;
     cargo) printf '  %s\n  %s\n' "$HOME_DIR/.cargo/registry/src" "$HOME_DIR/.cargo/registry/cache" ;;
-    cargo-git) printf '  %s\n  %s\n' "$HOME_DIR/.cargo/git/db" "$HOME_DIR/.cargo/git/checkouts" ;;
-    rustup) printf '  %s\n  %s\n' "$HOME_DIR/.rustup/downloads" "$HOME_DIR/.rustup/tmp" ;;
     go) printf '  %s\n  %s\n' "$CACHE_DIR/go-build" "$HOME_DIR/go/pkg/mod" ;;
-    gradle) printf '  %s\n  %s\n' "$HOME_DIR/.gradle/caches" "$HOME_DIR/.gradle/daemon" ;;
-    maven) echo "  $HOME_DIR/.m2/repository" ;;
-    playwright) echo "  $CACHE_DIR/ms-playwright" ;;
-    puppeteer) echo "  $CACHE_DIR/puppeteer" ;;
-    cypress) echo "  $CACHE_DIR/Cypress" ;;
-    electron) echo "  $CACHE_DIR/electron" ;;
-    deno) echo "  $CACHE_DIR/deno" ;;
-    composer) echo "  $CACHE_DIR/composer" ;;
-    nuget) printf '  %s\n  %s\n' "$HOME_DIR/.nuget/packages" "$HOME_DIR/.local/share/NuGet/v3-cache" ;;
-    conda) printf '  %s\n  %s\n  %s\n' "$HOME_DIR/miniconda3/pkgs" "$HOME_DIR/anaconda3/pkgs" "$HOME_DIR/miniforge3/pkgs" ;;
-    huggingface) echo "  $CACHE_DIR/huggingface" ;;
     termuxapp) echo "  $APP_CACHE_DIR" ;;
     cores) echo "  \$HOME (recursive, core/core.*/*.core)" ;;
     brokenlinks) echo "  \$HOME (recursive, broken symlinks)" ;;
@@ -699,28 +581,12 @@ run_key() {
     unused) run_task "Removing unused packages" remove_unused_packages ;;
     pycache) run_task "Cleaning Python bytecode" clean_pycache ;;
     pip) run_task "Cleaning pip/uv cache" clean_pip_cache ;;
-    poetry) run_task "Cleaning Poetry cache" clean_poetry_cache ;;
     npm) run_task "Cleaning npm cache" clean_npm_cache ;;
     bun) run_task "Cleaning bun cache" clean_bun_cache ;;
     pnpm) run_task "Cleaning pnpm store" clean_pnpm_cache ;;
     yarn) run_task "Cleaning yarn cache" clean_yarn_cache ;;
-    node-gyp) run_task "Cleaning node-gyp cache" clean_node_gyp_cache ;;
-    node-compile) run_task "Cleaning Node compile cache" clean_node_compile_cache ;;
     cargo) run_task "Cleaning cargo registry cache" clean_cargo_cache ;;
-    cargo-git) run_task "Cleaning cargo git cache" clean_cargo_git ;;
-    rustup) run_task "Cleaning rustup cache" clean_rustup ;;
     go) run_task "Cleaning Go caches" clean_go_cache ;;
-    gradle) run_task "Cleaning gradle caches" clean_gradle_cache ;;
-    maven) run_task "Cleaning maven repository" clean_maven_cache ;;
-    playwright) run_task "Cleaning Playwright browsers" clean_playwright_cache ;;
-    puppeteer) run_task "Cleaning Puppeteer browsers" clean_puppeteer_cache ;;
-    cypress) run_task "Cleaning Cypress cache" clean_cypress_cache ;;
-    electron) run_task "Cleaning Electron downloads" clean_electron_cache ;;
-    deno) run_task "Cleaning Deno cache" clean_deno_cache ;;
-    composer) run_task "Cleaning Composer cache" clean_composer_cache ;;
-    nuget) run_task "Cleaning NuGet cache" clean_nuget_cache ;;
-    conda) run_task "Cleaning Conda cache" clean_conda_cache ;;
-    huggingface) run_task "Cleaning Hugging Face cache" clean_huggingface_cache ;;
     termuxapp) run_task "Cleaning Termux app cache" clean_termux_app_cache ;;
     cores) run_task "Cleaning core dumps" clean_cores ;;
     brokenlinks) run_task "Removing dangling symlinks" clean_broken_links ;;
@@ -751,7 +617,7 @@ key_for() {
 
 key_allowlisted() {
     case "$1" in
-    backup | cache | aptcache | logs | temp | unused | pycache | pip | poetry | npm | bun | pnpm | yarn | node-gyp | node-compile | cargo | cargo-git | rustup | go | gradle | maven | playwright | puppeteer | cypress | electron | deno | composer | nuget | conda | huggingface | termuxapp | cores | brokenlinks | emptydirs) return 0 ;;
+    backup | cache | aptcache | logs | temp | unused | termuxapp | pycache | pip | npm | bun | pnpm | yarn | cargo | go | cores | brokenlinks | emptydirs) return 0 ;;
     *) return 1 ;;
     esac
 }
@@ -891,7 +757,7 @@ Usage: $(basename "$0") [OPTIONS]
   --history      Show recent cleanup summaries
   --list         List every category key, group and label
   --older-than N Only delete files older than N days (logs/temp/backups)
-  --json         Machine-readable output (dry-run and summary)
+  --json         Machine-readable output (needs --dry-run or --yes)
   --no-color     Disable ANSI colors
   --quiet        Skip the loader animation
   --yes          Skip the confirmation prompt
@@ -901,12 +767,9 @@ Usage: $(basename "$0") [OPTIONS]
 
 Category keys:
   system  backup cache aptcache logs temp unused termuxapp
-  python  pycache pip poetry
-  node    npm bun pnpm yarn node-gyp node-compile
-  rustgo  cargo cargo-git rustup go
-  jvm     gradle maven
-  browser playwright puppeteer cypress electron
-  other   deno composer nuget conda huggingface
+  python  pycache pip
+  node    npm bun pnpm yarn
+  rustgo  cargo go
   files   cores brokenlinks emptydirs
 
 Legacy flags:  -c cache  -p cached pkgs  -n autoremove  -t temp
@@ -917,7 +780,7 @@ Examples:
   $(basename "$0") --all --yes
   $(basename "$0") -c -t
   $(basename "$0") --only npm,cargo --yes
-  $(basename "$0") --all --exclude gradle,maven
+  $(basename "$0") --all --exclude termuxapp,pip
   $(basename "$0") --only logs,temp --older-than 30 --yes
   $(basename "$0") --dry-run --json
 EOF
@@ -1041,6 +904,11 @@ done
 
 setup_colors
 ensure_termux
+
+if [ "$JSON_OUT" -eq 1 ] && [ "$DRY_RUN" -ne 1 ] && [ "$ASSUME_YES" -ne 1 ]; then
+    echo -e "${RED}--json requires --dry-run or --yes${RESET}" >&2
+    exit 2
+fi
 
 if [ "$SHOW_LIST" -eq 1 ]; then
     list_categories
