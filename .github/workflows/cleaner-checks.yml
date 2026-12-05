@@ -13,10 +13,30 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Install lint tools
+        run: sudo apt-get update && sudo apt-get install -y shellcheck shfmt
+
       - name: Check Bash syntax
         run: bash -n tjc.sh
-      - name: Check help output
-        run: bash tjc.sh --help
+
+      - name: Run ShellCheck
+        run: shellcheck -x tjc.sh
+
+      - name: Check formatting
+        run: shfmt -i 4 -d tjc.sh
+
+      - name: Check help and version
+        run: |
+          set -euo pipefail
+          bash tjc.sh --help
+          bash tjc.sh --version
+
+      - name: Check category list
+        run: |
+          set -euo pipefail
+          test "$(bash tjc.sh --list | wc -l)" -eq 34
+
       - name: Run isolated dry-run
         shell: bash
         run: |
@@ -24,4 +44,55 @@ jobs:
           test_root=$(mktemp -d)
           trap 'rm -rf "$test_root"' EXIT
           mkdir -p "$test_root/home" "$test_root/prefix/var/cache" "$test_root/tmp"
-          HOME="$test_root/home" PREFIX="$test_root/prefix" TMPDIR="$test_root/tmp" bash tjc.sh --dry-run
+          HOME="$test_root/home" PREFIX="$test_root/prefix" TMPDIR="$test_root/tmp" bash tjc.sh --dry-run --force --no-color
+
+      - name: Validate JSON dry-run
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_root=$(mktemp -d)
+          trap 'rm -rf "$test_root"' EXIT
+          mkdir -p "$test_root/home" "$test_root/prefix/var/cache" "$test_root/tmp"
+          HOME="$test_root/home" PREFIX="$test_root/prefix" TMPDIR="$test_root/tmp" bash tjc.sh --dry-run --json --force --no-color | python3 -m json.tool >/dev/null
+
+      - name: Run isolated functional cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_root=$(mktemp -d)
+          trap 'rm -rf "$test_root"' EXIT
+          H="$test_root/home"
+          P="$test_root/prefix"
+          T="$test_root/tmp"
+          mkdir -p "$H/.npm/_cacache" "$H/.cache/ms-playwright" "$H/.cargo/registry/src" "$H/tmp" "$H/__pycache__" "$H/a/b/c/empty" "$P/var/cache" "$T"
+          echo data > "$H/.npm/_cacache/f"
+          echo data > "$H/.cache/ms-playwright/f"
+          echo data > "$H/.cargo/registry/src/f"
+          echo data > "$H/tmp/f"
+          echo data > "$H/__pycache__/f.pyc"
+          ln -s "$H/nope" "$H/brokenlink"
+          HOME="$H" PREFIX="$P" TMPDIR="$T" bash tjc.sh --only npm,playwright,cargo,temp,pycache,brokenlinks,emptydirs --yes --force --no-color --quiet
+          test ! -e "$H/.npm/_cacache/f"
+          test ! -e "$H/.cache/ms-playwright/f"
+          test ! -e "$H/.cargo/registry/src/f"
+          test ! -e "$H/tmp/f"
+          test ! -e "$H/__pycache__"
+          test ! -L "$H/brokenlink"
+          test ! -e "$H/a/b/c/empty"
+
+      - name: Check age filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_root=$(mktemp -d)
+          trap 'rm -rf "$test_root"' EXIT
+          H="$test_root/home"
+          P="$test_root/prefix"
+          T="$test_root/tmp"
+          mkdir -p "$H" "$P/var/cache" "$T"
+          echo old > "$H/old.log"
+          echo newnewnew > "$H/new.log"
+          touch -d '2020-01-01' "$H/old.log"
+          HOME="$H" PREFIX="$P" TMPDIR="$T" bash tjc.sh --only logs --older-than 30 --yes --force --no-color --quiet
+          test ! -e "$H/old.log"
+          test -e "$H/new.log"
